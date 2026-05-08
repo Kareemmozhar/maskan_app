@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1022807845066",
+    "project_id": "maskan-184c7",
+    "storage_bucket": "maskan-184c7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1022807845066:android:01dd659b7b7f81de7e6c33",
+        "android_client_info": {
+          "package_name": "com.example.maskan_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCr0ERymuo6ctkIqooonqHvow5OXr2bZC4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
