@@ -13,4 +13,11 @@ class AppColors {
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
+ static Color bgColor = const Color(0xFF0B0B0F);
+  static Color cardColor = const Color(0xFF1A1A1F);
+  static Color primaryNeon = const Color(0xFF7B3FF2);
+  static Color accentNeon = const Color(0xFF9D5CFF);
+  static Color glowColor = const Color(0xFFB388FF).withOpacity(0.3);
+
+
 }
