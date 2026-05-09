@@ -14,16 +14,18 @@ class FirebaseService {
     required String password, 
     required String name, 
     required String role,
-    required String address,      // العنوان
-    required String phone,        // رقم التليفون
-    required String nationalId,   // رقم البطاقة
-    required String gender,       // النوع (ذكر/أنثى)
+    required String address,      
+    required String phone,        
+    required String nationalId,   
+    required String gender,       
   }) async {
     // 1. إنشاء الحساب في Firebase Authentication
     UserCredential credential = await _auth.createUserWithEmailAndPassword(
       email: email, 
       password: password
     );
+
+
 
     // 2. حفظ كل البيانات الشخصية في Firestore
     await _firestore.collection(Endpoints.usersCollection).doc(credential.user!.uid).set({
@@ -38,6 +40,11 @@ class FirebaseService {
       'createdAt': FieldValue.serverTimestamp(), // وقت التسجيل
     });
   }
+
+
+
+
+
 
 
 
@@ -69,6 +76,9 @@ class FirebaseService {
       rethrow;
     }
   }
+
+
+
 
 
 

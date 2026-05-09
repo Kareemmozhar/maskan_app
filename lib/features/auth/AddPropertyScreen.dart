@@ -1,81 +1,183 @@
-import 'dart:io';
+import 'dart:typed_data'; // ضروري للـ Uint8List
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../config/services/api_service.dart';
-import '../../config/services/image_upload_service.dart';
+import 'dart:io'; // للموبايل فقط
+import 'package:flutter/foundation.dart' show kIsWeb; // للتحقق من النوع
+import 'package:maskan_app/config/services/api_service.dart';
+import 'package:maskan_app/config/services/image_upload_service.dart';
+import 'package:maskan_app/core/constants/app_colors.dart';
 
-class AddPropertyScreen extends StatefulWidget {
-  const AddPropertyScreen({super.key});
+
+
+class AddPropertyPage extends StatefulWidget {
+  const AddPropertyPage({super.key});
 
   @override
-  State<AddPropertyScreen> createState() => _AddPropertyScreenState();
+  State<AddPropertyPage> createState() => _AddPropertyPageState();
 }
 
-class _AddPropertyScreenState extends State<AddPropertyScreen> {
+class _AddPropertyPageState extends State<AddPropertyPage> {
   final _titleController = TextEditingController();
   final _priceController = TextEditingController();
+  final _locationController = TextEditingController();
   final _descController = TextEditingController();
-  List<File> _selectedImages = [];
-  bool _isPublishing = false;
+  
+  final ApiService _apiService = ApiService();
+  final ImageUploadService _imageService = ImageUploadService();
+  final ImagePicker _picker = ImagePicker();
 
-  // اختيار الصور من الموبايل
+  // تعديل: تخزين الصور كـ XFile للرفع، و Uint8List للعرض (حل مشكلة الويب)
+  List<XFile> _selectedXFiles = []; 
+  List<Uint8List> _displayImages = []; 
+
+  bool _isLoading = false;
+
+  // دالة اختيار الصور المعدلة
   Future<void> _pickImages() async {
-    final pickedFiles = await ImagePicker().pickMultiImage();
-    if (pickedFiles.isNotEmpty) {
-      setState(() {
-        _selectedImages = pickedFiles.map((e) => File(e.path)).toList();
-      });
+    try {
+      final List<XFile> images = await _picker.pickMultiImage();
+      if (images.isNotEmpty) {
+        _selectedXFiles = images;
+        _displayImages.clear();
+
+        for (var file in images) {
+          final bytes = await file.readAsBytes(); // قراءة البيانات كبايتات
+          setState(() {
+            _displayImages.add(bytes);
+          });
+        }
+      }
+    } catch (e) {
+      print("Error picking images: $e");
     }
   }
 
-  void _publish() async {
-    if (_selectedImages.isEmpty) return;
-    setState(() => _isPublishing = true);
+  Future<void> _publish() async {
+    if (_selectedXFiles.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("برجاء اختيار صور أولاً")));
+      return;
+    }
 
+    setState(() => _isLoading = true);
     try {
-      // 1. رفع الصور لـ Cloudinary وأخذ الروابط
-      List<String> imageUrls = await ImageUploadService().uploadPropertyImages(_selectedImages);
+      // تحويل XFile لـ File (في الموبايل) أو استخدام المسار مباشرة
+      // ملاحظة: دالة الرفع عندك تستقبل List<File>
+      List<File> filesToUpload = _selectedXFiles.map((x) => File(x.path)).toList();
 
-      // 2. حفظ البيانات كاملة في Firestore
-      await ApiService().publishProperty(
-        title: _titleController.text,
-        price: double.parse(_priceController.text),
-        location: "أسيوط", // كمثال
-        description: _descController.text,
-        imageUrls: imageUrls,
+      // 1. الرفع لـ Cloudinary
+      List<String> uploadedUrls = await _imageService.uploadPropertyImages(filesToUpload);
+
+      // 2. الحفظ في Firestore
+      await _apiService.publishProperty(
+        title: _titleController.text.trim(),
+        price: double.parse(_priceController.text.trim()),
+        location: _locationController.text.trim(),
+        description: _descController.text.trim(),
+        imageUrls: uploadedUrls,
       );
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("تم النشر بنجاح!")));
-        Navigator.pop(context); // العودة بعد النجاح
-      }
+      if (mounted) Navigator.pop(context);
     } catch (e) {
-      print("Error: $e");
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("خطأ: $e")));
     } finally {
-      setState(() => _isPublishing = false);
+      setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("إضافة شقة")),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              TextField(controller: _titleController, decoration: const InputDecoration(labelText: "عنوان الشقة")),
-              TextField(controller: _priceController, decoration: const InputDecoration(labelText: "السعر"), keyboardType: TextInputType.number),
-              TextField(controller: _descController, decoration: const InputDecoration(labelText: "الوصف"), maxLines: 3),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(onPressed: _pickImages, icon: const Icon(Icons.image), label: Text("اختار ${_selectedImages.length} صور")),
-              const SizedBox(height: 30),
-              _isPublishing 
-                ? const CircularProgressIndicator() 
-                : ElevatedButton(onPressed: _publish, child: const Text("نشر الآن")),
-            ],
+      backgroundColor: AppColors.bgColor,
+      appBar: AppBar(title: const Text("إضافة عقار جديد"), backgroundColor: Colors.transparent),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            // قسم اختيار الصور (معدل ليستخدم Image.memory)
+            _buildImagePickerSection(),
+            const SizedBox(height: 20),
+            
+            _buildField(_titleController, "عنوان الشقة", Icons.apartment),
+            _buildField(_priceController, "السعر", Icons.payments, type: TextInputType.number),
+            _buildField(_locationController, "الموقع", Icons.pin_drop),
+            _buildField(_descController, "الوصف", Icons.notes, lines: 3),
+            
+            const SizedBox(height: 30),
+            _isLoading 
+              ? const CircularProgressIndicator(color: AppColors.primary) 
+              : SizedBox(
+                  width: double.infinity,
+                  height: 55,
+                  child: ElevatedButton(
+                    onPressed: _publish,
+                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryNeon),
+                    child: const Text("نشر الشقة", style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImagePickerSection() {
+    return Column(
+      children: [
+        GestureDetector(
+          onTap: _pickImages,
+          child: Container(
+            height: 120,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: AppColors.cardColor,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: AppColors.primaryNeon.withOpacity(0.3)),
+            ),
+            child: const Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.add_photo_alternate, color: AppColors.primary, size: 40),
+                Text("اضغط لاختيار الصور", style: TextStyle(color: Colors.white54)),
+              ],
+            ),
           ),
+        ),
+        if (_displayImages.isNotEmpty)
+          Container(
+            height: 110,
+            margin: const EdgeInsets.only(top: 15),
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: _displayImages.length,
+              itemBuilder: (context, index) => Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  // الحل السحري: استخدام Image.memory بدلاً من Image.file
+                  child: Image.memory(_displayImages[index], width: 100, height: 100, fit: BoxFit.cover),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildField(TextEditingController controller, String hint, IconData icon, {TextInputType type = TextInputType.text, int lines = 1}) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 15),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(color: AppColors.cardColor, borderRadius: BorderRadius.circular(12)),
+      child: TextField(
+        controller: controller,
+        keyboardType: type,
+        maxLines: lines,
+        style: const TextStyle(color: Colors.white),
+        decoration: InputDecoration(
+          icon: Icon(icon, color: AppColors.primaryNeon, size: 20),
+          hintText: hint,
+          hintStyle: const TextStyle(color: Colors.white24, fontSize: 14),
+          border: InputBorder.none,
         ),
       ),
     );
